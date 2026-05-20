@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: neuroindex-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: neuroindexuser
+      POSTGRES_PASSWORD: "anis@537"
+      POSTGRES_DB: neuroindex
+    ports:
+      - '5434:5432'
+    volumes:
+      - neuroindex_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+volumes:
+  neuroindex_pgdata:
