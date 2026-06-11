@@ -1,5 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
+import { writeFile } from 'fs/promises';
+import { dirname, resolve } from 'path';
 
 import { EmbeddingsService } from '../embeddings/embeddings.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -13,9 +15,19 @@ jest.mock('fs/promises', () => ({
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
+  let config: { get: jest.Mock };
+  let prisma: {
+    document: {
+      create: jest.Mock;
+      update: jest.Mock;
+    };
+    $executeRawUnsafe: jest.Mock;
+  };
 
   beforeEach(async () => {
-    const prisma = {
+    jest.clearAllMocks();
+
+    prisma = {
       document: {
         create: jest.fn().mockResolvedValue({ id: 'doc-id-1' }),
         update: jest.fn().mockResolvedValue({}),
@@ -36,16 +48,23 @@ describe('DocumentsService', () => {
       }),
     };
 
+    config = {
+      get: jest.fn((key: string) => {
+        const values: Record<string, string> = {
+          APP_URL: 'http://localhost:4000',
+          UPLOAD_DIR: './uploads',
+        };
+        return values[key];
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DocumentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: EmbeddingsService, useValue: embeddings },
         { provide: FileExtractionService, useValue: fileExtraction },
-        {
-          provide: ConfigService,
-          useValue: { get: jest.fn().mockReturnValue('/tmp/neuroindex-test-uploads') },
-        },
+        { provide: ConfigService, useValue: config },
       ],
     }).compile();
 
@@ -54,5 +73,33 @@ describe('DocumentsService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('stores the uploaded document with an HTTP storage URL', async () => {
+    await service.ingestUpload({
+      buffer: Buffer.from('Hello world.\n\nSecond paragraph for chunking.'),
+      mimetype: 'text/plain',
+      originalname: 'notes.txt',
+    } as Express.Multer.File);
+
+    const createCall = prisma.document.create.mock.calls[0][0];
+    const storagePath = createCall.data.storagePath as string;
+
+    expect(storagePath).toMatch(
+      /^http:\/\/localhost:4000\/uploads\/.+\.txt$/,
+    );
+  });
+
+  it('still writes the uploaded file to the configured upload directory', async () => {
+    await service.ingestUpload({
+      buffer: Buffer.from('Hello world.\n\nSecond paragraph for chunking.'),
+      mimetype: 'text/plain',
+      originalname: 'notes.txt',
+    } as Express.Multer.File);
+
+    const filePath = (writeFile as jest.Mock).mock.calls[0][0] as string;
+
+    expect(dirname(filePath)).toBe(resolve('./uploads'));
+    expect(filePath).toMatch(/\.txt$/);
   });
 });

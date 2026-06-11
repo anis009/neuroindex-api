@@ -6,7 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
-import { join } from 'path';
+import { join, resolve } from 'path';
 
 import { EmbeddingsService } from '../embeddings/embeddings.service';
 import { chunkText } from '../lib/chunk-text';
@@ -47,12 +47,15 @@ export class DocumentsService {
       throw new BadRequestException('File is empty or whitespace only');
     }
 
-    const uploadDir = this.config.get<string>('UPLOAD_DIR') ?? './uploads';
+    const uploadDir = resolve(
+      this.config.get<string>('UPLOAD_DIR') ?? './uploads',
+    );
     await mkdir(uploadDir, { recursive: true });
     const ext = storageExtension(file.originalname ?? '', file.mimetype ?? '');
     const storedName = `${randomUUID()}${ext}`;
-    const storagePath = join(uploadDir, storedName);
-    await writeFile(storagePath, file.buffer);
+    const filePath = join(uploadDir, storedName);
+    const storagePath = this.buildStorageUrl(storedName);
+    await writeFile(filePath, file.buffer);
 
     const document = await this.prisma.document.create({
       data: {
@@ -102,5 +105,20 @@ export class DocumentsService {
       });
       throw err;
     }
+  }
+
+  private buildStorageUrl(storedName: string): string {
+    const baseUrl =
+      this.config.get<string>('APP_URL') ??
+      this.config.get<string>('BASE_URL') ??
+      `http://localhost:${this.config.get<string>('PORT') ?? 3000}`;
+    const publicUploadPath = (
+      this.config.get<string>('UPLOAD_PUBLIC_PATH') ?? 'uploads'
+    ).replace(/^\/+|\/+$/g, '');
+    const storageUrlPath = [publicUploadPath, encodeURIComponent(storedName)]
+      .filter(Boolean)
+      .join('/');
+
+    return new URL(`/${storageUrlPath}`, baseUrl).toString();
   }
 }

@@ -1,98 +1,237 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# NeuroIndex API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A **semantic document indexing and search** API built with [NestJS](https://nestjs.com/). Upload documents (text, PDF, Office files, images), which are automatically chunked, embedded via [Ollama](https://ollama.com/), and stored in PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) for fast vector similarity search.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Features
 
-## Description
+- **📄 Multi-format ingestion** — Supports text files, Markdown, PDF, Office documents (DOCX, XLSX, PPTX, ODT, etc.) via `officeparser`, and images via Tesseract.js OCR.
+- **🧠 Semantic search** — Natural-language queries over document content using vector embeddings and cosine distance (`<=>` operator in pgvector).
+- **⚡ Automatic chunking** — Long documents are split into overlapping text chunks for precise search results.
+- **🚀 Async queue** — Background job processing with BullMQ (Redis) for scalable ingestion.
+- **🗄️ PostgreSQL + pgvector** — All documents, chunks, and embeddings stored in a single PostgreSQL database with the pgvector extension.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Architecture
 
-## Project setup
-
-```bash
-$ yarn install
+```mermaid
+flowchart LR
+    Client[Client] --> API[NestJS API]
+    API --> Upload[Upload Endpoint]
+    Upload --> Extract[File Extraction]
+    Extract --> Chunk[Text Chunking]
+    Chunk --> Embed[Ollama Embeddings]
+    Embed --> Store[(PostgreSQL + pgvector)]
+    Client --> Search[Search Endpoint]
+    Search --> QEmbed[Ollama Embeddings]
+    QEmbed --> Query[(pgvector Similarity Search)]
+    Query --> Results[Ranked Results]
 ```
 
-## Compile and run the project
+## Tech Stack
+
+| Category           | Technology                                                   |
+| ------------------ | ------------------------------------------------------------ |
+| Framework          | [NestJS](https://nestjs.com/) 11 + TypeScript                |
+| Database           | PostgreSQL 16 + [pgvector](https://github.com/pgvector/pgvector) |
+| ORM                | [Prisma](https://www.prisma.io/) 7 + raw SQL for vector ops  |
+| Embeddings         | [Ollama](https://ollama.com/) (e.g. `nomic-embed-text`, 768d) |
+| OCR                | [Tesseract.js](https://github.com/naptha/tesseract.js)       |
+| Office parsing     | [officeparser](https://github.com/rozaxe/officeparser)       |
+| Queue              | [BullMQ](https://bullmq.io/) (Redis)                         |
+| Validation         | `class-validator` + `class-transformer`                      |
+| Container          | Docker Compose (PostgreSQL + pgvector)                       |
+
+## Prerequisites
+
+- **Node.js** >= 20
+- **Yarn** (or npm / pnpm)
+- **Ollama** — running locally or remotely with an embedding model pulled (e.g. `ollama pull nomic-embed-text`)
+- **Docker** — for PostgreSQL with pgvector (optional, you can point to an existing instance)
+
+## Getting Started
+
+### 1. Clone and install
 
 ```bash
-# development
-$ yarn run start
-
-# watch mode
-$ yarn run start:dev
-
-# production mode
-$ yarn run start:prod
+git clone <repo-url> neuroindex-api
+cd neuroindex-api
+yarn install
 ```
 
-## Run tests
+### 2. Start PostgreSQL (Docker)
 
 ```bash
-# unit tests
-$ yarn run test
-
-# e2e tests
-$ yarn run test:e2e
-
-# test coverage
-$ yarn run test:cov
+docker compose up -d
 ```
 
-## Deployment
+This starts PostgreSQL 16 with pgvector on port **5434** (configurable in `docker-compose.yml`). The `docker/postgres-init/01-extensions.sql` script automatically enables the `vector` extension on first run.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+### 3. Configure environment
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Create a `.env` file:
+
+```env
+# Database
+DB_HOST=localhost
+DB_PORT=5434
+DB_USERNAME=neuroindexuser
+DB_PASSWORD=anis@537
+DB_NAME=neuroindex
+
+# Ollama
+OLLAMA_URL=http://localhost:11434
+OLLAMA_MODEL=nomic-embed-text
+
+# Server
+PORT=3000
+UPLOAD_DIR=./uploads
+```
+
+### 4. Run database migrations
 
 ```bash
-$ yarn install -g @nestjs/mau
-$ mau deploy
+yarn prisma:generate
+npx prisma migrate deploy
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### 5. Start the dev server
 
-## Resources
+```bash
+yarn start:dev
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+The API is now available at `http://localhost:3000`.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## API Endpoints
 
-## Support
+### `POST /documents/upload`
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Upload a file for ingestion.
 
-## Stay in touch
+- **Content-Type:** `multipart/form-data`
+- **Body:** `file` field (max 25 MB)
+- **Supported types:** Plain text, Markdown, PDF, Office documents (DOC, DOCX, XLS, XLSX, PPT, PPTX, ODT, ODS, ODP, RTF), images (PNG, JPG, GIF, WebP, etc.)
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+**Response:**
+
+```json
+{
+  "documentId": "uuid",
+  "chunkCount": 42,
+  "status": "ready",
+  "extractionMethod": "officeparser"
+}
+```
+
+### `POST /search`
+
+Perform a semantic search across all ingested documents.
+
+**Request body:**
+
+```json
+{
+  "query": "What is machine learning?",
+  "limit": 10
+}
+```
+
+- `query` (string, required, 1–8000 characters) — natural-language query
+- `limit` (number, optional, 1–50, default 10) — max results
+
+**Response:**
+
+```json
+{
+  "query": "What is machine learning?",
+  "limit": 10,
+  "hits": [
+    {
+      "chunkId": "uuid",
+      "documentId": "uuid",
+      "fileName": "notes.pdf",
+      "filePath": "/uploads/uuid.pdf",
+      "chunkIndex": 3,
+      "content": "Machine learning is a subset of artificial intelligence...",
+      "score": 0.87
+    }
+  ]
+}
+```
+
+Results are ordered by relevance score (higher = more similar).
+
+## Project Structure
+
+```
+src/
+├── main.ts                          # Application bootstrap
+├── app.module.ts                    # Root module
+├── documents/
+│   ├── documents.module.ts
+│   ├── documents.controller.ts      # POST /documents/upload
+│   ├── documents.service.ts         # Ingestion pipeline
+│   └── file-extraction.service.ts   # Text extraction (OCR, Office, text)
+├── embeddings/
+│   ├── embeddings.module.ts
+│   └── embeddings.service.ts        # Ollama embed client
+├── ingestion/
+│   ├── ingestion.module.ts
+│   ├── ingestion.controller.ts
+│   └── ingestion.service.ts         # (reserved for BullMQ queue)
+├── search/
+│   ├── search.module.ts
+│   ├── search.controller.ts         # POST /search
+│   ├── search.service.ts            # pgvector similarity search
+│   └── dto/
+│       └── search-query.dto.ts
+├── lib/
+│   ├── chunk-text.ts                # Overlapping text chunker
+│   ├── vector-sql.ts                # pgvector literal helper
+│   └── storage-extension.ts         # File extension resolution
+└── prisma/
+    ├── prisma.module.ts
+    └── prisma.service.ts            # Prisma client wrapper
+```
+
+## Database Schema
+
+```mermaid
+erDiagram
+    Document {
+        string id PK
+        string fileName
+        string mimeType
+        string storagePath
+        string status
+        datetime createdAt
+    }
+    DocumentChunk {
+        string id PK
+        string documentId FK
+        int chunkIndex
+        string content
+        vector embedding
+        datetime createdAt
+    }
+    Document ||--o{ DocumentChunk : has
+```
+
+- `DocumentChunk.embedding` is a `vector(768)` column matching the `nomic-embed-text` model output dimensions.
+- Queries use the **cosine distance** operator (`<=>`) for similarity ranking.
+
+## Scripts
+
+| Command               | Description                     |
+| --------------------- | ------------------------------- |
+| `yarn start`          | Start production server         |
+| `yarn start:dev`      | Start with watch mode           |
+| `yarn build`          | Compile the project             |
+| `yarn test`           | Run unit tests                  |
+| `yarn test:e2e`       | Run end-to-end tests            |
+| `yarn test:cov`       | Run tests with coverage         |
+| `yarn lint`           | Lint source files               |
+| `yarn prisma:generate`| Generate Prisma client          |
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+UNLICENSED — proprietary.

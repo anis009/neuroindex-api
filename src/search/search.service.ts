@@ -8,6 +8,7 @@ export type SemanticSearchHit = {
   chunkId: string;
   documentId: string;
   fileName: string;
+  filePath: string;
   chunkIndex: number;
   content: string;
   /** Higher is more similar (1 - cosine distance, for normalized embeddings). */
@@ -33,6 +34,7 @@ export class SearchService {
         chunkId: string;
         documentId: string;
         fileName: string;
+        filePath: string;
         chunkIndex: number;
         content: string;
         score: number;
@@ -41,6 +43,7 @@ export class SearchService {
       `SELECT c."id" AS "chunkId",
               c."documentId" AS "documentId",
               d."fileName" AS "fileName",
+              d."storagePath" AS "filePath",
               c."chunkIndex" AS "chunkIndex",
               c."content" AS "content",
               (1 - (c.embedding <=> $1::vector))::float8 AS "score"
@@ -57,6 +60,7 @@ export class SearchService {
       chunkId: r.chunkId,
       documentId: r.documentId,
       fileName: r.fileName,
+      filePath: r.filePath,
       chunkIndex: r.chunkIndex,
       content: r.content,
       score: Number(r.score),
